@@ -208,6 +208,18 @@ describe('backup', () => {
     expect(loaded.data.days['2026-12-11']?.workout[0]).toEqual([false, false]);
   });
 
+  it('skiljer den tidigare amberfärgen från varningsrött', () => {
+    const incoming = validV2();
+    incoming.habits = incoming.habits?.map((habit) =>
+      habit.id === 'glas' ? { ...habit, color: '#C05621' } : habit,
+    );
+    const result = tryRestore(emptyStore(), incoming);
+    expect(result.ok).toBe(true);
+    if (!result.ok || !result.data.settings) return;
+    expect(result.data.settings.habits.find((habit) => habit.id === 'glas')?.color).toBe('#8a6000');
+    expect(result.data.settings.habits.find((habit) => habit.id === 'vatten')?.color).toBe('#1f4e8c');
+  });
+
   it('namnger filen med lokalt datum', () => {
     expect(backupFilename(new Date(2026, 11, 10, 23, 30, 0))).toBe('vanor-backup-2026-12-10.json');
   });

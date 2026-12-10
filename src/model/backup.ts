@@ -10,6 +10,8 @@ export const BACKUP_READ_ERROR = 'Filen kunde inte läsas. Ingen data ändrades.
 export const SETTINGS_REQUIRED_ERROR = 'Filen innehåller inga vanor. Ingen data ändrades.';
 
 const MAX_HABITS = 8;
+const LEGACY_AMBER = '#c05621';
+const DISTINCT_AMBER = '#8a6000';
 const MAX_EXERCISES = 12;
 const MAX_ROUNDS = 6;
 const MAX_DAYS = 5000;
@@ -60,9 +62,14 @@ function parseHabit(value: unknown): HabitDefinition | null {
     id: value.id,
     name: value.name,
     icon: value.icon,
-    color: value.color.toLowerCase(),
+    color: habitColor(value.color),
     type: value.type as HabitType,
   };
+}
+
+function habitColor(color: string): string {
+  const hex = color.toLowerCase();
+  return hex === LEGACY_AMBER ? DISTINCT_AMBER : hex;
 }
 
 function parseExercise(value: unknown): ExerciseDefinition | null {
