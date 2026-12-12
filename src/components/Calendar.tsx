@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import { toDateKey, weekdayLabels } from '../model/dates';
+import { calendarRows, toDateKey, weekdayLabels } from '../model/dates';
 import { shapeForIcon, type HabitDefinition } from '../model/habits';
 
 type CalendarProps = {
@@ -9,6 +9,7 @@ type CalendarProps = {
   todayKey: string;
   completedFor: (dateKey: string) => string[];
   onSelect: (dateKey: string) => void;
+  onScroll: () => void;
   scrollerRef: RefObject<HTMLDivElement | null>;
   dayLabel: (date: Date, done: string[]) => string;
 };
@@ -20,6 +21,7 @@ export function Calendar({
   todayKey,
   completedFor,
   onSelect,
+  onScroll,
   scrollerRef,
   dayLabel,
 }: CalendarProps) {
@@ -30,12 +32,30 @@ export function Calendar({
           <span key={label}>{label}</span>
         ))}
       </div>
-      <div className="calendar-scroll" ref={scrollerRef} data-testid="calendar-scroll">
-        {weeks.map((week) => {
+      <div className="calendar-scroll" ref={scrollerRef} data-testid="calendar-scroll" onScroll={onScroll}>
+        {calendarRows(weeks).map((row) => {
+          if (row.type === 'month') {
+            return (
+              <p
+                key={row.monthKey}
+                className="month-gap"
+                data-month={row.monthKey}
+                data-testid="month-gap"
+              >
+                {row.label}
+              </p>
+            );
+          }
+          const week = row.days;
           const weekKey = toDateKey(week[0]);
           const containsToday = week.some((date) => toDateKey(date) === todayKey);
           return (
-            <div className="week" key={weekKey} data-current-week={containsToday ? 'true' : undefined}>
+            <div
+              className="week"
+              key={weekKey}
+              data-month={weekKey}
+              data-current-week={containsToday ? 'true' : undefined}
+            >
               {week.map((date) => {
                 const dateKey = toDateKey(date);
                 const done = completedFor(dateKey);
@@ -82,4 +102,13 @@ export function scrollCurrentWeekToEnd(scroller: HTMLElement | null) {
   if (!current) return;
   const top = current.offsetTop - (scroller.clientHeight - current.offsetHeight);
   scroller.scrollTop = Math.max(0, top);
+}
+
+export function readVisibleMonth(scroller: HTMLElement | null): string | null {
+  if (!scroller) return null;
+  const top = scroller.getBoundingClientRect().top;
+  for (const node of scroller.querySelectorAll<HTMLElement>('[data-month]')) {
+    if (node.getBoundingClientRect().bottom > top + 1) return node.dataset.month ?? null;
+  }
+  return null;
 }

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BackupBar } from './components/BackupBar';
-import { Calendar, scrollCurrentWeekToEnd } from './components/Calendar';
+import { Calendar, readVisibleMonth, scrollCurrentWeekToEnd } from './components/Calendar';
 import { DayPanel } from './components/DayPanel';
+import { HabitFilterButton, HabitFilterPanel } from './components/HabitFilter';
 import { EmptyState } from './components/EmptyState';
 import { WorkoutScreen } from './components/WorkoutScreen';
 import {
@@ -13,6 +14,7 @@ import {
 import { buildWeeks, formatLongDate, formatMonthYear, parseDateKey, toDateKey } from './model/dates';
 import { workoutHabit } from './model/habits';
 import { backupReminder } from './model/backupReminder';
+import { isHabitFilterActive, loadHabitFilter, saveHabitFilter, visibleHabitIds } from './model/filter';
 import { loadStore, saveStore } from './model/storage';
 import {
   completedHabitIds,
@@ -35,6 +37,9 @@ export function App() {
   const [status, setStatus] = useState<string | null>(null);
   const [pendingRestore, setPendingRestore] = useState<StoreData | null>(null);
   const [todayNonce, setTodayNonce] = useState(0);
+  const [storedFilter, setStoredFilter] = useState<string[] | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [visibleMonthKey, setVisibleMonthKey] = useState<string | null>(null);
   const allowSave = useRef(false);
   const hydratedRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -42,6 +47,7 @@ export function App() {
   useEffect(() => {
     const loaded = loadStore();
     setData(loaded.data);
+    setStoredFilter(loadHabitFilter(localStorage));
     hydratedRef.current = true;
     setHydrated(true);
   }, []);
@@ -55,9 +61,16 @@ export function App() {
   const weeks = useMemo(() => buildWeeks(parseDateKey(todayKey), PAST_WEEKS), [todayKey]);
 
   const settingsReady = hasSettings(data);
+  function syncVisibleMonth() {
+    const next = readVisibleMonth(scrollRef.current);
+    if (!next) return;
+    setVisibleMonthKey((current) => (current === next ? current : next));
+  }
+
   useLayoutEffect(() => {
     if (!settingsReady) return;
     scrollCurrentWeekToEnd(scrollRef.current);
+    syncVisibleMonth();
   }, [todayNonce, weeks, settingsReady]);
 
   function commit(recipe: (current: StoreData) => StoreData) {
@@ -164,7 +177,26 @@ export function App() {
   const reminder = backupReminder(data.lastExport, todayKey);
   const training = workoutHabit(settings.habits);
   const selectedDay = getDay(data, selectedKey);
-  const monthLabel = formatMonthYear(parseDateKey(selectedKey));
+  const shownHabitIds = visibleHabitIds(settings.habits, storedFilter);
+  const filterActive = isHabitFilterActive(settings.habits, storedFilter);
+  const monthLabel = formatMonthYear(parseDateKey(visibleMonthKey ?? selectedKey));
+
+  function persistFilter(ids: string[] | null) {
+    setStoredFilter(ids);
+    saveHabitFilter(ids, localStorage);
+  }
+
+  function toggleFilterHabit(habitId: string) {
+    const current = new Set(shownHabitIds);
+    if (current.has(habitId)) {
+      if (current.size === 1) return;
+      current.delete(habitId);
+    } else {
+      current.add(habitId);
+    }
+    const next = settings.habits.map((habit) => habit.id).filter((id) => current.has(id));
+    persistFilter(next.length === settings.habits.length ? null : next);
+  }
 
   return (
     <>
@@ -174,25 +206,44 @@ export function App() {
             <h1>vanor</h1>
             <p className="month">{monthLabel}</p>
           </div>
-          <button
-            type="button"
-            className="today-button"
-            onClick={() => {
-              setSelectedKey(todayKey);
-              setWorkoutOpen(false);
-              setTodayNonce((value) => value + 1);
-            }}
-          >
-            Idag
-          </button>
+          <div className="header-actions">
+            <HabitFilterButton
+              active={filterActive}
+              open={filterOpen}
+              onToggleOpen={() => setFilterOpen((open) => !open)}
+            />
+            <button
+              type="button"
+              className="today-button"
+              onClick={() => {
+                setSelectedKey(todayKey);
+                setWorkoutOpen(false);
+                setTodayNonce((value) => value + 1);
+              }}
+            >
+              Idag
+            </button>
+          </div>
         </header>
+        {filterOpen ? (
+          <HabitFilterPanel
+            habits={settings.habits}
+            selectedIds={shownHabitIds}
+            active={filterActive}
+            onToggleHabit={toggleFilterHabit}
+            onReset={() => persistFilter(null)}
+          />
+        ) : null}
         <Calendar
           weeks={weeks}
           habits={settings.habits}
           selectedKey={selectedKey}
           todayKey={todayKey}
-          completedFor={(dateKey) => completedHabitIds(settings, getDay(data, dateKey))}
+          completedFor={(dateKey) =>
+            completedHabitIds(settings, getDay(data, dateKey)).filter((id) => shownHabitIds.includes(id))
+          }
           onSelect={setSelectedKey}
+          onScroll={syncVisibleMonth}
           scrollerRef={scrollRef}
           dayLabel={(date, done) => describeDay(date, done, settings.habits)}
         />

@@ -5,6 +5,8 @@ const monthYearFormat = new Intl.DateTimeFormat('sv-SE', {
   year: 'numeric',
 });
 
+const monthFormat = new Intl.DateTimeFormat('sv-SE', { month: 'long' });
+
 const longDateFormat = new Intl.DateTimeFormat('sv-SE', {
   weekday: 'long',
   day: 'numeric',
@@ -69,6 +71,31 @@ export function weekdayLabels(): readonly string[] {
 
 export function formatMonthYear(date: Date): string {
   return monthYearFormat.format(date);
+}
+
+export function formatMonth(date: Date): string {
+  return monthFormat.format(date);
+}
+
+export type CalendarRow =
+  | { type: 'month'; monthKey: string; label: string }
+  | { type: 'week'; days: Date[] };
+
+/** A month label sits before the Monday-first week that contains the 1st. */
+export function calendarRows(weeks: readonly Date[][]): CalendarRow[] {
+  const rows: CalendarRow[] = [];
+  for (const week of weeks) {
+    const firstOfMonth = week.find((date) => date.getDate() === 1);
+    if (firstOfMonth) {
+      rows.push({
+        type: 'month',
+        monthKey: toDateKey(firstOfMonth),
+        label: formatMonth(firstOfMonth),
+      });
+    }
+    rows.push({ type: 'week', days: week });
+  }
+  return rows;
 }
 
 export function formatLongDate(date: Date): string {

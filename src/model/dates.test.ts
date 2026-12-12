@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, buildWeeks, isValidDateKey, toDateKey } from './dates';
+import { addDays, buildWeeks, calendarRows, isValidDateKey, toDateKey } from './dates';
 
 describe('lokala datumnycklar', () => {
   it('körs i en tidszon väster om UTC', () => {
@@ -42,6 +42,37 @@ describe('lokala datumnycklar', () => {
       '2026-12-12',
       '2026-12-13',
     ]);
+  });
+
+  it('sätter in månadsnamn där en ny månad börjar och behåller måndagsveckor', () => {
+    const weeks = buildWeeks(new Date(2026, 11, 10), 8);
+    const rows = calendarRows(weeks);
+    const decemberIndex = rows.findIndex((row) => row.type === 'month' && row.label === 'december');
+    expect(decemberIndex).toBeGreaterThan(0);
+    const december = rows[decemberIndex];
+    const following = rows[decemberIndex + 1];
+    expect(december).toEqual({ type: 'month', monthKey: '2026-12-01', label: 'december' });
+    expect(following?.type).toBe('week');
+    if (following?.type !== 'week') return;
+    expect(following.days.map((date) => date.getDay())).toEqual([1, 2, 3, 4, 5, 6, 0]);
+    expect(following.days.map(toDateKey)).toEqual([
+      '2026-11-30',
+      '2026-12-01',
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+      '2026-12-05',
+      '2026-12-06',
+    ]);
+    for (const row of rows) {
+      if (row.type === 'week') expect(row.days).toHaveLength(7);
+    }
+    const januaryRows = calendarRows(buildWeeks(new Date(2026, 0, 15), 4));
+    expect(januaryRows.find((row) => row.type === 'month' && row.monthKey === '2026-01-01')).toEqual({
+      type: 'month',
+      monthKey: '2026-01-01',
+      label: 'januari',
+    });
   });
 
   it('godkänner riktiga datum och avvisar omöjliga', () => {
