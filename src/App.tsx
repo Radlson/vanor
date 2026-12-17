@@ -14,7 +14,13 @@ import {
 import { buildWeeks, formatLongDate, formatMonthYear, parseDateKey, toDateKey } from './model/dates';
 import { workoutHabit } from './model/habits';
 import { backupReminder } from './model/backupReminder';
-import { isHabitFilterActive, loadHabitFilter, saveHabitFilter, visibleHabitIds } from './model/filter';
+import {
+  isHabitFilterActive,
+  loadHabitFilter,
+  saveHabitFilter,
+  toggleIsolatedHabit,
+  visibleHabitIds,
+} from './model/filter';
 import { loadStore, saveStore } from './model/storage';
 import {
   completedHabitIds,
@@ -252,8 +258,12 @@ export function App() {
           settings={settings}
           day={selectedDay}
           ready={hydrated}
+          shownHabitIds={shownHabitIds}
           onToggleHabit={(habitId) => {
             commit((current) => toggleCheck(current, selectedKey, habitId));
+          }}
+          onIsolateHabit={(habitId) => {
+            persistFilter(toggleIsolatedHabit(settings.habits, storedFilter, habitId));
           }}
           onOpenWorkout={() => setWorkoutOpen(true)}
         />

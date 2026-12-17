@@ -4,8 +4,10 @@ import { neutralSettings } from './fixture';
 import {
   FILTER_KEY,
   isHabitFilterActive,
+  isHabitIsolated,
   loadHabitFilter,
   saveHabitFilter,
+  toggleIsolatedHabit,
   visibleHabitIds,
   type FilterStorage,
 } from './filter';
@@ -53,6 +55,34 @@ describe('vanefilter', () => {
   it('återgår till alla när urvalet inte matchar någon vana', () => {
     expect(visibleHabitIds(habits, ['borta'])).toEqual(['pass', 'vatten', 'lasa', 'glas', 'runda']);
     expect(isHabitFilterActive(habits, ['pass', 'vatten', 'lasa', 'glas', 'runda'])).toBe(false);
+  });
+
+  it('isolerar en vana och tar bort isoleringen när samma vana trycks igen', () => {
+    expect(toggleIsolatedHabit(habits, null, 'vatten')).toEqual(['vatten']);
+    expect(isHabitIsolated(habits, ['vatten'], 'vatten')).toBe(true);
+    expect(isHabitFilterActive(habits, ['vatten'])).toBe(true);
+
+    expect(toggleIsolatedHabit(habits, ['vatten'], 'vatten')).toBeNull();
+    expect(isHabitIsolated(habits, null, 'vatten')).toBe(false);
+    expect(visibleHabitIds(habits, null)).toEqual(['pass', 'vatten', 'lasa', 'glas', 'runda']);
+  });
+
+  it('byter isolering även när filtret redan visar flera vanor', () => {
+    expect(toggleIsolatedHabit(habits, ['glas', 'runda'], 'vatten')).toEqual(['vatten']);
+    expect(isHabitIsolated(habits, ['vatten', 'glas'], 'vatten')).toBe(false);
+  });
+
+  it('ändrar dagens status utan att röra filtret, och isolering utan att röra dagen', () => {
+    let store: StoreData = { settings: neutralSettings(), days: {}, lastExport: null };
+    store = toggleCheck(store, '2026-12-12', 'vatten');
+    const isolated = toggleIsolatedHabit(store.settings?.habits ?? [], null, 'glas');
+    expect(store.days['2026-12-12']?.checks.vatten).toBe(true);
+    expect(store.days['2026-12-12']?.checks.glas).not.toBe(true);
+    expect(isolated).toEqual(['glas']);
+
+    const cleared = toggleIsolatedHabit(store.settings?.habits ?? [], isolated, 'glas');
+    expect(cleared).toBeNull();
+    expect(store.days['2026-12-12']?.checks.vatten).toBe(true);
   });
 
   it('minns urvalet utan att skriva det i vanor.v2 eller backupen', () => {

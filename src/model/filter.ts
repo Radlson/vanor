@@ -19,6 +19,26 @@ export function isHabitFilterActive(habits: readonly { id: string }[], stored: r
   return visibleHabitIds(habits, stored).length !== habits.length;
 }
 
+/** Isolate one habit, or clear the filter when that habit is already the only one shown. */
+export function toggleIsolatedHabit(
+  habits: readonly { id: string }[],
+  stored: readonly string[] | null,
+  habitId: string,
+): string[] | null {
+  const shown = visibleHabitIds(habits, stored);
+  if (shown.length === 1 && shown[0] === habitId) return null;
+  return [habitId];
+}
+
+export function isHabitIsolated(
+  habits: readonly { id: string }[],
+  stored: readonly string[] | null,
+  habitId: string,
+): boolean {
+  const shown = visibleHabitIds(habits, stored);
+  return habits.length > 1 && shown.length === 1 && shown[0] === habitId;
+}
+
 export function loadHabitFilter(storage: FilterStorage): string[] | null {
   const raw = storage.getItem(FILTER_KEY);
   if (raw === null) return null;
