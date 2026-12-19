@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BackupBar } from './components/BackupBar';
 import { Calendar, readVisibleMonth, scrollCurrentWeekToEnd } from './components/Calendar';
 import { DayPanel } from './components/DayPanel';
-import { HabitFilterButton, HabitFilterPanel } from './components/HabitFilter';
 import { EmptyState } from './components/EmptyState';
 import { WorkoutScreen } from './components/WorkoutScreen';
 import {
@@ -14,13 +13,7 @@ import {
 import { buildWeeks, formatLongDate, formatMonthYear, parseDateKey, toDateKey } from './model/dates';
 import { workoutHabit } from './model/habits';
 import { backupReminder } from './model/backupReminder';
-import {
-  isHabitFilterActive,
-  loadHabitFilter,
-  saveHabitFilter,
-  toggleIsolatedHabit,
-  visibleHabitIds,
-} from './model/filter';
+import { migrateHabitFilter, saveHabitFilter, toggleSelectedHabit, visibleHabitIds } from './model/filter';
 import { loadStore, saveStore } from './model/storage';
 import {
   completedHabitIds,
@@ -44,7 +37,6 @@ export function App() {
   const [pendingRestore, setPendingRestore] = useState<StoreData | null>(null);
   const [todayNonce, setTodayNonce] = useState(0);
   const [storedFilter, setStoredFilter] = useState<string[] | null>(null);
-  const [filterOpen, setFilterOpen] = useState(false);
   const [visibleMonthKey, setVisibleMonthKey] = useState<string | null>(null);
   const allowSave = useRef(false);
   const hydratedRef = useRef(false);
@@ -53,7 +45,9 @@ export function App() {
   useEffect(() => {
     const loaded = loadStore();
     setData(loaded.data);
-    setStoredFilter(loadHabitFilter(localStorage));
+    setStoredFilter(
+      loaded.data.settings ? migrateHabitFilter(loaded.data.settings.habits, localStorage) : null,
+    );
     hydratedRef.current = true;
     setHydrated(true);
   }, []);
@@ -108,6 +102,7 @@ export function App() {
     allowSave.current = true;
     setWorkoutOpen(false);
     setData(result.data);
+    setStoredFilter(migrateHabitFilter(result.data.settings.habits, localStorage));
     setError(null);
     setStatus('Vanorna är importerade.');
   }
@@ -155,6 +150,7 @@ export function App() {
     allowSave.current = true;
     setWorkoutOpen(false);
     setData(pendingRestore);
+    if (pendingRestore.settings) setStoredFilter(migrateHabitFilter(pendingRestore.settings.habits, localStorage));
     setPendingRestore(null);
     setError(null);
     setStatus('Backupen är återställd.');
@@ -184,24 +180,11 @@ export function App() {
   const training = workoutHabit(settings.habits);
   const selectedDay = getDay(data, selectedKey);
   const shownHabitIds = visibleHabitIds(settings.habits, storedFilter);
-  const filterActive = isHabitFilterActive(settings.habits, storedFilter);
   const monthLabel = formatMonthYear(parseDateKey(visibleMonthKey ?? selectedKey));
 
   function persistFilter(ids: string[] | null) {
     setStoredFilter(ids);
     saveHabitFilter(ids, localStorage);
-  }
-
-  function toggleFilterHabit(habitId: string) {
-    const current = new Set(shownHabitIds);
-    if (current.has(habitId)) {
-      if (current.size === 1) return;
-      current.delete(habitId);
-    } else {
-      current.add(habitId);
-    }
-    const next = settings.habits.map((habit) => habit.id).filter((id) => current.has(id));
-    persistFilter(next.length === settings.habits.length ? null : next);
   }
 
   return (
@@ -212,34 +195,18 @@ export function App() {
             <h1>vanor</h1>
             <p className="month">{monthLabel}</p>
           </div>
-          <div className="header-actions">
-            <HabitFilterButton
-              active={filterActive}
-              open={filterOpen}
-              onToggleOpen={() => setFilterOpen((open) => !open)}
-            />
-            <button
-              type="button"
-              className="today-button"
-              onClick={() => {
-                setSelectedKey(todayKey);
-                setWorkoutOpen(false);
-                setTodayNonce((value) => value + 1);
-              }}
-            >
-              Idag
-            </button>
-          </div>
+          <button
+            type="button"
+            className="today-button"
+            onClick={() => {
+              setSelectedKey(todayKey);
+              setWorkoutOpen(false);
+              setTodayNonce((value) => value + 1);
+            }}
+          >
+            Idag
+          </button>
         </header>
-        {filterOpen ? (
-          <HabitFilterPanel
-            habits={settings.habits}
-            selectedIds={shownHabitIds}
-            active={filterActive}
-            onToggleHabit={toggleFilterHabit}
-            onReset={() => persistFilter(null)}
-          />
-        ) : null}
         <Calendar
           weeks={weeks}
           habits={settings.habits}
@@ -258,12 +225,12 @@ export function App() {
           settings={settings}
           day={selectedDay}
           ready={hydrated}
-          shownHabitIds={shownHabitIds}
+          storedFilter={storedFilter}
           onToggleHabit={(habitId) => {
             commit((current) => toggleCheck(current, selectedKey, habitId));
           }}
-          onIsolateHabit={(habitId) => {
-            persistFilter(toggleIsolatedHabit(settings.habits, storedFilter, habitId));
+          onToggleSelected={(habitId) => {
+            persistFilter(toggleSelectedHabit(settings.habits, storedFilter, habitId));
           }}
           onOpenWorkout={() => setWorkoutOpen(true)}
         />

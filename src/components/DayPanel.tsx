@@ -1,6 +1,6 @@
 import { HabitIcon } from './Icons';
 import { formatLongDate, parseDateKey } from '../model/dates';
-import { isHabitIsolated } from '../model/filter';
+import { selectedHabitIds } from '../model/filter';
 import { type HabitDefinition } from '../model/habits';
 import { isHabitDone, type DayRecord, type Settings } from '../model/store';
 import { countChecks, totalChecks } from '../model/workout';
@@ -10,9 +10,9 @@ type DayPanelProps = {
   settings: Settings;
   day: DayRecord;
   ready: boolean;
-  shownHabitIds: readonly string[];
+  storedFilter: readonly string[] | null;
   onToggleHabit: (habitId: string) => void;
-  onIsolateHabit: (habitId: string) => void;
+  onToggleSelected: (habitId: string) => void;
   onOpenWorkout: () => void;
 };
 
@@ -21,20 +21,22 @@ export function DayPanel({
   settings,
   day,
   ready,
-  shownHabitIds,
+  storedFilter,
   onToggleHabit,
-  onIsolateHabit,
+  onToggleSelected,
   onOpenWorkout,
 }: DayPanelProps) {
   const dateLabel = formatLongDate(parseDateKey(dateKey));
+  const selectedIds = selectedHabitIds(settings.habits, storedFilter);
+  const selecting = selectedIds.length > 0;
 
   return (
     <section className="day-panel" aria-label={dateLabel}>
       <h2>{dateLabel}</h2>
       {settings.habits.map((habit) => {
-        const isolated = isHabitIsolated(settings.habits, shownHabitIds, habit.id);
-        const filteredOut = !shownHabitIds.includes(habit.id);
-        const rowClass = `habit-row${isolated ? ' is-isolated' : ''}${filteredOut ? ' is-filtered-out' : ''}`;
+        const selected = selectedIds.includes(habit.id);
+        const filteredOut = selecting && !selected;
+        const rowClass = `habit-row${selected ? ' is-selected' : ''}${filteredOut ? ' is-filtered-out' : ''}`;
         return habit.type === 'workout' ? (
           <WorkoutRow
             key={habit.id}
@@ -43,13 +45,13 @@ export function DayPanel({
             settings={settings}
             ready={ready}
             rowClass={rowClass}
-            isolated={isolated}
+            selected={selected}
             onOpen={onOpenWorkout}
-            onIsolate={() => onIsolateHabit(habit.id)}
+            onToggleSelected={() => onToggleSelected(habit.id)}
           />
         ) : (
           <div key={habit.id} className={rowClass}>
-            <IsolateButton habit={habit} isolated={isolated} onIsolate={() => onIsolateHabit(habit.id)} />
+            <SelectButton habit={habit} selected={selected} onToggle={() => onToggleSelected(habit.id)} />
             <label className="habit-check">
               <span className="visually-hidden">{habit.name}</span>
               <input
@@ -67,23 +69,23 @@ export function DayPanel({
   );
 }
 
-function IsolateButton({
+function SelectButton({
   habit,
-  isolated,
-  onIsolate,
+  selected,
+  onToggle,
 }: {
   habit: HabitDefinition;
-  isolated: boolean;
-  onIsolate: () => void;
+  selected: boolean;
+  onToggle: () => void;
 }) {
   return (
     <button
       type="button"
       className="habit-isolate"
       style={{ color: habit.color }}
-      aria-pressed={isolated}
-      aria-label={isolated ? 'Visa alla vanor i kalendern' : 'Visa bara den här vanan i kalendern'}
-      onClick={onIsolate}
+      aria-pressed={selected}
+      aria-label={selected ? 'Ta bort vanan från kalendern' : 'Visa vanan i kalendern'}
+      onClick={onToggle}
     >
       <span className="habit-icon">
         <HabitIcon id={habit.icon} />
@@ -99,18 +101,18 @@ function WorkoutRow({
   settings,
   ready,
   rowClass,
-  isolated,
+  selected,
   onOpen,
-  onIsolate,
+  onToggleSelected,
 }: {
   habit: HabitDefinition;
   day: DayRecord;
   settings: Settings;
   ready: boolean;
   rowClass: string;
-  isolated: boolean;
+  selected: boolean;
   onOpen: () => void;
-  onIsolate: () => void;
+  onToggleSelected: () => void;
 }) {
   const done = isHabitDone(settings, day, habit.id);
   const count = countChecks(day.workout);
@@ -118,7 +120,7 @@ function WorkoutRow({
   const status = done ? 'Klar' : count === 0 ? 'Inte påbörjad' : `${count} av ${total}`;
   return (
     <div className={rowClass}>
-      <IsolateButton habit={habit} isolated={isolated} onIsolate={onIsolate} />
+      <SelectButton habit={habit} selected={selected} onToggle={onToggleSelected} />
       <button type="button" className="habit-open" data-testid="open-workout" onClick={onOpen} disabled={!ready}>
         <span className={`habit-status${done ? ' is-done' : ''}`}>{status}</span>
         <span className="chevron" aria-hidden="true">

@@ -3,11 +3,11 @@ import { toBackupFile } from './backup';
 import { neutralSettings } from './fixture';
 import {
   FILTER_KEY,
-  isHabitFilterActive,
-  isHabitIsolated,
   loadHabitFilter,
+  migrateHabitFilter,
   saveHabitFilter,
-  toggleIsolatedHabit,
+  selectedHabitIds,
+  toggleSelectedHabit,
   visibleHabitIds,
   type FilterStorage,
 } from './filter';
@@ -41,78 +41,72 @@ const habits = [
 ];
 
 describe('vanefilter', () => {
-  it('visar alla vanor när inget urval finns', () => {
+  it('visar alla vanor när urvalet är tomt', () => {
+    expect(selectedHabitIds(habits, null)).toEqual([]);
+    expect(selectedHabitIds(habits, [])).toEqual([]);
     expect(visibleHabitIds(habits, null)).toEqual(['pass', 'vatten', 'lasa', 'glas', 'runda']);
     expect(visibleHabitIds(habits, [])).toEqual(['pass', 'vatten', 'lasa', 'glas', 'runda']);
-    expect(isHabitFilterActive(habits, null)).toBe(false);
   });
 
   it('visar bara valda vanor och behåller deras ordning', () => {
-    expect(visibleHabitIds(habits, ['runda', 'vatten', 'borta'])).toEqual(['vatten', 'runda']);
-    expect(isHabitFilterActive(habits, ['vatten'])).toBe(true);
+    expect(selectedHabitIds(habits, ['runda', 'vatten', 'borta'])).toEqual(['vatten', 'runda']);
+    expect(visibleHabitIds(habits, ['runda', 'vatten'])).toEqual(['vatten', 'runda']);
   });
 
-  it('återgår till alla när urvalet inte matchar någon vana', () => {
-    expect(visibleHabitIds(habits, ['borta'])).toEqual(['pass', 'vatten', 'lasa', 'glas', 'runda']);
-    expect(isHabitFilterActive(habits, ['pass', 'vatten', 'lasa', 'glas', 'runda'])).toBe(false);
+  it('behandlar ett sparat urval av alla vanor som tomt', () => {
+    const all = habits.map((habit) => habit.id);
+    expect(selectedHabitIds(habits, all)).toEqual([]);
+    expect(visibleHabitIds(habits, all)).toEqual(all);
+    expect(selectedHabitIds(habits, ['borta'])).toEqual([]);
   });
 
-  it('isolerar en vana och tar bort isoleringen när samma vana trycks igen', () => {
-    expect(toggleIsolatedHabit(habits, null, 'vatten')).toEqual(['vatten']);
-    expect(isHabitIsolated(habits, ['vatten'], 'vatten')).toBe(true);
-    expect(isHabitFilterActive(habits, ['vatten'])).toBe(true);
-
-    expect(toggleIsolatedHabit(habits, ['vatten'], 'vatten')).toBeNull();
-    expect(isHabitIsolated(habits, null, 'vatten')).toBe(false);
+  it('växlar vanor i urvalet och återgår till alla när den sista avmarkeras', () => {
+    const one = toggleSelectedHabit(habits, null, 'vatten');
+    expect(one).toEqual(['vatten']);
+    const two = toggleSelectedHabit(habits, one, 'glas');
+    expect(two).toEqual(['vatten', 'glas']);
+    expect(visibleHabitIds(habits, two)).toEqual(['vatten', 'glas']);
+    const backToOne = toggleSelectedHabit(habits, two, 'vatten');
+    expect(backToOne).toEqual(['glas']);
+    expect(toggleSelectedHabit(habits, backToOne, 'glas')).toBeNull();
     expect(visibleHabitIds(habits, null)).toEqual(['pass', 'vatten', 'lasa', 'glas', 'runda']);
   });
 
-  it('byter isolering även när filtret redan visar flera vanor', () => {
-    expect(toggleIsolatedHabit(habits, ['glas', 'runda'], 'vatten')).toEqual(['vatten']);
-    expect(isHabitIsolated(habits, ['vatten', 'glas'], 'vatten')).toBe(false);
-  });
-
-  it('ändrar dagens status utan att röra filtret, och isolering utan att röra dagen', () => {
+  it('ändrar dagens status utan att röra urvalet, och urvalet utan att röra dagen', () => {
     let store: StoreData = { settings: neutralSettings(), days: {}, lastExport: null };
     store = toggleCheck(store, '2026-12-12', 'vatten');
-    const isolated = toggleIsolatedHabit(store.settings?.habits ?? [], null, 'glas');
+    const selected = toggleSelectedHabit(store.settings?.habits ?? [], null, 'glas');
     expect(store.days['2026-12-12']?.checks.vatten).toBe(true);
     expect(store.days['2026-12-12']?.checks.glas).not.toBe(true);
-    expect(isolated).toEqual(['glas']);
-
-    const cleared = toggleIsolatedHabit(store.settings?.habits ?? [], isolated, 'glas');
-    expect(cleared).toBeNull();
+    expect(selected).toEqual(['glas']);
+    expect(toggleSelectedHabit(store.settings?.habits ?? [], selected, 'glas')).toBeNull();
     expect(store.days['2026-12-12']?.checks.vatten).toBe(true);
   });
 
-  it('minns urvalet utan att skriva det i vanor.v2 eller backupen', () => {
+  it('migrerar ett gammalt urval och lämnar backupen orörd', () => {
     const storage = memory();
     let store: StoreData = { settings: neutralSettings(), days: {}, lastExport: null };
     store = toggleCheck(store, '2026-12-10', 'vatten');
     saveStore(store, storage);
-    saveHabitFilter(['glas', 'runda'], storage);
+    saveHabitFilter(['glas', 'runda', 'borta'], storage);
+    expect(migrateHabitFilter(store.settings?.habits ?? [], storage)).toEqual(['glas', 'runda']);
+
+    saveHabitFilter(['pass', 'vatten', 'lasa', 'glas', 'runda'], storage);
+    expect(migrateHabitFilter(store.settings?.habits ?? [], storage)).toBeNull();
+    expect(storage.dump().has(FILTER_KEY)).toBe(false);
 
     const loaded = loadStore(storage);
     expect(loaded.ok).toBe(true);
-    expect(loaded.data.settings?.habits.map((habit) => habit.id)).toEqual([
-      'pass',
-      'vatten',
-      'lasa',
-      'glas',
-      'runda',
-    ]);
     expect(loaded.data.days['2026-12-10']?.checks.vatten).toBe(true);
-    expect(loadHabitFilter(storage)).toEqual(['glas', 'runda']);
-
-    const backup = toBackupFile(store as StoreData & { settings: NonNullable<StoreData['settings']> }, new Date(2026, 11, 10));
+    const backup = toBackupFile(
+      store as StoreData & { settings: NonNullable<StoreData['settings']> },
+      new Date(2026, 11, 10),
+    );
     expect(backup).not.toHaveProperty('habitIds');
     expect(Object.keys(backup).sort()).toEqual(['days', 'exportedAt', 'formatVersion', 'habits', 'workout']);
     const raw = storage.dump().get(STORAGE_KEY) ?? '';
     expect(raw).not.toContain(FILTER_KEY);
     expect(JSON.parse(raw)).not.toHaveProperty('habitIds');
-
-    saveHabitFilter(null, storage);
-    expect(storage.dump().has(FILTER_KEY)).toBe(false);
-    expect(loadStore(storage).data.days['2026-12-10']?.checks.vatten).toBe(true);
+    expect(loadHabitFilter(storage)).toBeNull();
   });
 });

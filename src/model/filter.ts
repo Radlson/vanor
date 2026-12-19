@@ -6,37 +6,34 @@ export type FilterStorage = {
   removeItem(key: string): void;
 };
 
-export function visibleHabitIds(habits: readonly { id: string }[], stored: readonly string[] | null): string[] {
-  const ids = habits.map((habit) => habit.id);
-  if (!stored) return ids;
+/** Selected habit ids in list order. Empty means every habit is visible. */
+export function selectedHabitIds(habits: readonly { id: string }[], stored: readonly string[] | null): string[] {
+  if (!stored) return [];
   const allowed = new Set(stored);
-  const picked = ids.filter((id) => allowed.has(id));
-  if (picked.length === 0) return ids;
+  const picked = habits.map((habit) => habit.id).filter((id) => allowed.has(id));
+  if (picked.length === 0 || picked.length === habits.length) return [];
   return picked;
 }
 
-export function isHabitFilterActive(habits: readonly { id: string }[], stored: readonly string[] | null): boolean {
-  return visibleHabitIds(habits, stored).length !== habits.length;
+export function visibleHabitIds(habits: readonly { id: string }[], stored: readonly string[] | null): string[] {
+  const selected = selectedHabitIds(habits, stored);
+  return selected.length === 0 ? habits.map((habit) => habit.id) : selected;
 }
 
-/** Isolate one habit, or clear the filter when that habit is already the only one shown. */
-export function toggleIsolatedHabit(
+export function toggleSelectedHabit(
   habits: readonly { id: string }[],
   stored: readonly string[] | null,
   habitId: string,
 ): string[] | null {
-  const shown = visibleHabitIds(habits, stored);
-  if (shown.length === 1 && shown[0] === habitId) return null;
-  return [habitId];
-}
-
-export function isHabitIsolated(
-  habits: readonly { id: string }[],
-  stored: readonly string[] | null,
-  habitId: string,
-): boolean {
-  const shown = visibleHabitIds(habits, stored);
-  return habits.length > 1 && shown.length === 1 && shown[0] === habitId;
+  if (!habits.some((habit) => habit.id === habitId)) {
+    const selected = selectedHabitIds(habits, stored);
+    return selected.length === 0 ? null : selected;
+  }
+  const current = new Set(selectedHabitIds(habits, stored));
+  if (current.has(habitId)) current.delete(habitId);
+  else current.add(habitId);
+  if (current.size === 0) return null;
+  return habits.map((habit) => habit.id).filter((id) => current.has(id));
 }
 
 export function loadHabitFilter(storage: FilterStorage): string[] | null {
@@ -54,9 +51,17 @@ export function loadHabitFilter(storage: FilterStorage): string[] | null {
 }
 
 export function saveHabitFilter(ids: readonly string[] | null, storage: FilterStorage): void {
-  if (ids === null) {
+  if (ids === null || ids.length === 0) {
     storage.removeItem(FILTER_KEY);
     return;
   }
   storage.setItem(FILTER_KEY, JSON.stringify({ habitIds: [...ids] }));
+}
+
+/** Drop unknown ids, and turn a stored set of every habit into the empty "show all" selection. */
+export function migrateHabitFilter(habits: readonly { id: string }[], storage: FilterStorage): string[] | null {
+  const selected = selectedHabitIds(habits, loadHabitFilter(storage));
+  const next = selected.length === 0 ? null : selected;
+  saveHabitFilter(next, storage);
+  return next;
 }
